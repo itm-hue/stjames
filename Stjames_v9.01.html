@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kasir Pro V10.0 - Fixed Auth</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f1f5f9; color: #0f172a; }
+        
+        /* Specificity Fix */
+        #login-screen {
+            position: fixed; inset: 0; background: #0f172a; z-index: 999;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .product-card { transition: all 0.2s ease; cursor: pointer; position: relative; }
+        .product-card:active { transform: scale(0.95); }
+        .cart-container { box-shadow: 0 -10px 25px -5px rgba(0, 0, 0, 0.1); }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        @media print {
+            body * { visibility: hidden; }
+            #receipt-print, #receipt-print * { visibility: visible; }
+            #receipt-print { position: absolute; left: 0; top: 0; width: 100%; display: block !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50">
+
+    <div id="login-screen">
+        <div class="bg-white p-8 rounded-[2.5rem] w-full max-w-xs shadow-2xl text-center">
+            <div class="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-6 rotate-12 shadow-lg">
+                <i class="fa-solid fa-shield-halved text-2xl"></i>
+            </div>
+            <h2 class="text-xl font-black text-slate-800 uppercase tracking-tighter mb-1">St James Cashier</h2>
+
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-6">Powered by ithgbg@2026</p>
+            
+            <div class="space-y-3 mb-6">
+                <div class="relative">
+                    <i class="fa-solid fa-user absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"></i>
+                    <input type="text" id="login-user" placeholder="Username" 
+                           class="w-full pl-10 pr-4 py-4 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-blue-500 outline-none font-bold text-sm"
+                           onkeypress="if(event.key === 'Enter') handleLogin()">
+                </div>
+                <div class="relative">
+                    <i class="fa-solid fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"></i>
+                    <input type="password" id="login-pass" placeholder="Password" 
+                           class="w-full pl-10 pr-4 py-4 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-blue-500 outline-none font-bold text-sm"
+                           onkeypress="if(event.key === 'Enter') handleLogin()">
+                </div>
+            </div>
+            
+            <button onclick="handleLogin()" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-all shadow-xl">
+                Masuk
+            </button>
+            <p id="login-error" class="text-red-500 text-[10px] font-bold mt-4 hidden">Username atau Password Salah!</p>
+        </div>
+    </div>
+
+    <div id="main-app" style="display: none;" class="max-w-md mx-auto min-h-screen flex flex-col bg-white shadow-xl relative">
+        <div id="receipt-print" class="hidden"></div>
+
+        <header class="p-6 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-10">
+            <div>
+                <h1 id="display-cafe-name" class="text-xl font-extrabold tracking-tight uppercase text-slate-800">CAFE KITA</h1>
+                <div class="flex items-center gap-2">
+                    <span id="role-badge" class="bg-blue-100 text-blue-600 text-[8px] font-black px-2 py-0.5 rounded uppercase">Kasir</span>
+                    <button onclick="handleLogout()" class="text-[8px] font-bold text-red-400 uppercase hover:text-red-600">Logout</button>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="prepareAddProduct()" class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-all">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+                <button id="btn-settings" onclick="openModal('modal-pengaturan')" class="w-10 h-10 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center active:scale-90 transition-all hidden">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </header>
+
+        <div class="flex p-2 bg-slate-100/50 m-4 rounded-xl">
+            <button id="btn-tab-menu" onclick="switchTab('menu')" class="flex-1 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg bg-white shadow-sm text-blue-600 transition-all">Menu</button>
+            <button id="btn-tab-riwayat" onclick="switchTab('riwayat')" class="flex-1 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg text-slate-400 transition-all hidden">Riwayat</button>
+        </div>
+
+        <main class="flex-1 overflow-y-auto px-4 pb-52 custom-scroll">
+            <div id="view-menu" class="grid grid-cols-2 gap-3 pb-4"></div>
+            <div id="view-riwayat" class="hidden pb-4"></div>
+        </main>
+
+        <div class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-slate-100 p-6 cart-container rounded-t-[2.5rem] z-20">
+            <div id="cart-preview" class="mb-4 max-h-40 overflow-y-auto custom-scroll hidden space-y-2"></div>
+            <div class="flex justify-between items-end mb-4">
+                <div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Tagihan</p>
+                    <h2 id="cart-total" class="text-2xl font-black text-slate-900">Rp 0</h2>
+                </div>
+                <div id="cart-count" class="bg-blue-100 text-blue-600 text-[10px] font-black px-3 py-1 rounded-full uppercase">0 Item</div>
+            </div>
+            <button onclick="prepareCheckout()" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl flex items-center justify-center gap-3 active:scale-95 transition-all">
+                <i class="fa-solid fa-eye"></i> Preview Bill
+            </button>
+        </div>
+    </div>
+
+    <div id="modal-barang" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-6 z-[100]">
+        <div class="bg-white w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl overflow-y-auto max-h-[90vh] custom-scroll">
+            <div class="flex justify-between items-center mb-6">
+                <h3 id="product-modal-title" class="text-xl font-black text-slate-800 uppercase tracking-tighter">Tambah Item</h3>
+                <button id="btn-delete-product" class="hidden text-red-500 text-xs font-bold uppercase hover:underline">Hapus Menu</button>
+            </div>
+            <input type="hidden" id="edit-product-id">
+            <div class="space-y-4">
+                <div onclick="document.getElementById('new-image').click()" class="w-full aspect-video bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center cursor-pointer overflow-hidden relative">
+                    <img id="img-preview" class="hidden w-full h-full object-cover">
+                    <div id="img-placeholder" class="text-center">
+                        <i class="fa-solid fa-camera text-slate-300 text-xl mb-1"></i>
+                        <p class="text-[9px] font-bold text-slate-400 uppercase">Foto Item</p>
+                    </div>
+                </div>
+                <input type="file" id="new-image" accept="image/*" class="hidden" onchange="previewImage(this, 'img-preview', 'img-placeholder')">
+                <input type="text" id="new-name" placeholder="Nama Barang" class="w-full p-4 bg-slate-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-sm">
+                <input type="number" id="new-price" placeholder="Harga Jual" class="w-full p-4 bg-slate-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-sm">
+                <input type="text" id="new-variants" placeholder="Opsi (Pisahkan dengan koma)" class="w-full p-4 bg-slate-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-sm">
+            </div>
+            <div class="flex gap-2 mt-8">
+                <button onclick="closeModal('modal-barang')" class="flex-1 py-4 text-slate-400 font-bold text-xs uppercase">Batal</button>
+                <button onclick="saveProduct()" class="flex-1 py-4 bg-blue-600 text-white rounded-xl font-black text-xs uppercase shadow-lg">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-preview" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-6 z-[120]">
+        <div class="bg-white w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl overflow-y-auto max-h-[90vh] custom-scroll">
+            <div id="receipt-preview-content" class="bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-200 mb-6 font-mono text-[11px] text-slate-700"></div>
+            <div class="flex gap-2">
+                <button onclick="closeModal('modal-preview')" class="flex-1 py-4 text-slate-400 font-bold text-xs uppercase">Batal</button>
+                <button onclick="handleCheckout()" class="flex-1 py-4 bg-blue-600 text-white rounded-xl font-black text-xs uppercase shadow-lg">Konfirmasi</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-varian" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-6 z-[130]">
+        <div class="bg-white w-full max-w-xs rounded-[2rem] p-6 shadow-2xl text-center">
+            <h3 class="text-lg font-black text-slate-800 mb-1 uppercase" id="variant-modal-title">Pilih Opsi</h3>
+            <div id="variant-list" class="space-y-2 my-4 max-h-48 overflow-y-auto custom-scroll text-left"></div>
+            <div class="flex gap-2">
+                <button onclick="closeModal('modal-varian')" class="flex-1 py-3 text-slate-400 bg-slate-100 rounded-xl font-bold text-xs uppercase shadow-sm">Batal</button>
+                <button id="btn-confirm-variant" class="flex-[2] py-3 bg-blue-600 text-white rounded-xl font-black text-xs uppercase shadow-lg">Tambah</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-pengaturan" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-6 z-[100]">
+        <div class="bg-white w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl overflow-y-auto max-h-[90vh] custom-scroll">
+            <h3 class="text-xl font-black text-slate-800 mb-6 uppercase tracking-tighter text-center">Pengaturan Toko</h3>
+            <div class="space-y-4">
+                <div onclick="document.getElementById('logo-upload').click()" class="w-24 h-24 mx-auto bg-slate-50 rounded-full border-2 border-dashed border-slate-200 flex flex-col items-center justify-center cursor-pointer overflow-hidden mb-4">
+                    <img id="logo-preview-img" class="hidden w-full h-full object-contain">
+                    <div id="logo-placeholder" class="text-center p-2">
+                        <i class="fa-solid fa-image text-slate-300 text-lg mb-1"></i>
+                        <p class="text-[8px] font-bold text-slate-400 uppercase">Logo</p>
+                    </div>
+                </div>
+                <input type="file" id="logo-upload" accept="image/*" class="hidden" onchange="previewImage(this, 'logo-preview-img', 'logo-placeholder')">
+                <input type="text" id="input-cafe-name" placeholder="Nama Cafe" class="w-full p-4 bg-slate-50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-sm">
+            </div>
+            <div class="flex gap-2 mt-8">
+                <button onclick="closeModal('modal-pengaturan')" class="flex-1 py-4 text-slate-400 font-bold text-xs uppercase text-center">Tutup</button>
+                <button onclick="updateSettings()" class="flex-1 py-4 bg-slate-900 text-white rounded-xl font-black text-xs uppercase shadow-lg">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const USERS = {
+            kasir: { username: "kasir", password: "0818" },
+            admin: { username: "admin", password: "it818" }
+        };
+
+        let currentUser = null;
+        let products = JSON.parse(localStorage.getItem('kasir_products')) || [];
+        let cart = [];
+        let history = JSON.parse(localStorage.getItem('kasir_history_v2')) || [];
+        let cafeName = localStorage.getItem('kasir_cafe_name') || "TOKO KAMI";
+        let cafeLogo = localStorage.getItem('kasir_cafe_logo') || null;
+        let tempImg = null;
+
+        // --- AUTH LOGIC (FIXED) ---
+        function handleLogin() {
+            const userInp = document.getElementById('login-user').value.trim().toLowerCase();
+            const passInp = document.getElementById('login-pass').value;
+            const errorEl = document.getElementById('login-error');
+
+            if (userInp === USERS.admin.username && passInp === USERS.admin.password) {
+                currentUser = 'admin';
+                loginSuccess();
+            } else if (userInp === USERS.kasir.username && passInp === USERS.kasir.password) {
+                currentUser = 'kasir';
+                loginSuccess();
+            } else {
+                errorEl.classList.remove('hidden');
+                setTimeout(() => errorEl.classList.add('hidden'), 3000);
+            }
+        }
+
+        function loginSuccess() {
+            // Hilangkan Layar Login (Direct Style Override)
+            document.getElementById('login-screen').style.display = 'none';
+            // Tampilkan Main App (Direct Style Override)
+            document.getElementById('main-app').style.display = 'flex';
+            
+            // Bersihkan input
+            document.getElementById('login-user').value = "";
+            document.getElementById('login-pass').value = "";
+            
+            applyRolePermissions();
+            renderMenu();
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            document.getElementById('login-screen').style.display = 'flex';
+            document.getElementById('main-app').style.display = 'none';
+            switchTab('menu');
+        }
+
+        function applyRolePermissions() {
+            const badge = document.getElementById('role-badge');
+            const tabRiwayat = document.getElementById('btn-tab-riwayat');
+            const btnSettings = document.getElementById('btn-settings');
+
+            if (currentUser === 'admin') {
+                badge.innerText = "Administrator";
+                badge.className = "bg-purple-100 text-purple-600 text-[8px] font-black px-2 py-0.5 rounded uppercase";
+                tabRiwayat.classList.remove('hidden');
+                btnSettings.classList.remove('hidden');
+            } else {
+                badge.innerText = "Staff Kasir";
+                badge.className = "bg-blue-100 text-blue-600 text-[8px] font-black px-2 py-0.5 rounded uppercase";
+                tabRiwayat.classList.add('hidden');
+                btnSettings.classList.add('hidden');
+            }
+        }
+
+        // --- RENDER MENU ---
+        function renderMenu() {
+            const container = document.getElementById('view-menu');
+            if(products.length === 0) {
+                container.innerHTML = '<div class="col-span-2 text-center py-10 text-[10px] font-bold text-slate-300 uppercase tracking-widest">Menu Kosong</div>';
+                return;
+            }
+            container.innerHTML = products.map(p => `
+                <div onclick="handleProductClick(${p.id})" class="product-card bg-white p-3 rounded-2xl border border-slate-100 shadow-sm relative group">
+                    ${currentUser === 'admin' ? `
+                        <button onclick="event.stopPropagation(); prepareEditProduct(${p.id})" class="absolute top-2 left-2 z-10 w-7 h-7 bg-white/90 backdrop-blur rounded-full text-slate-400 shadow-sm flex items-center justify-center hover:text-blue-600 transition-colors">
+                            <i class="fa-solid fa-pen-to-square text-[10px]"></i>
+                        </button>
+                    ` : ''}
+                    <div class="w-full aspect-square bg-slate-50 rounded-xl mb-2 flex items-center justify-center overflow-hidden relative">
+                        ${p.img ? `<img src="${p.img}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-mug-hot text-slate-200 text-2xl"></i>`}
+                    </div>
+                    <h4 class="text-[10px] font-black uppercase text-slate-800 truncate">${p.name}</h4>
+                    <p class="text-[11px] font-bold text-blue-600">Rp ${p.price.toLocaleString()}</p>
+                </div>
+            `).join('');
+        }
+
+        // --- MANAJEMEN PRODUK ---
+        function prepareAddProduct() {
+            document.getElementById('product-modal-title').innerText = "Tambah Menu";
+            document.getElementById('edit-product-id').value = "";
+            document.getElementById('btn-delete-product').classList.add('hidden');
+            resetProductForm();
+            openModal('modal-barang');
+        }
+
+        function prepareEditProduct(id) {
+            if(currentUser !== 'admin') return;
+            const p = products.find(x => x.id === id);
+            if(!p) return;
+            document.getElementById('product-modal-title').innerText = "Edit Menu";
+            document.getElementById('edit-product-id').value = p.id;
+            document.getElementById('new-name').value = p.name;
+            document.getElementById('new-price').value = p.price;
+            document.getElementById('new-variants').value = p.variants ? p.variants.join(', ') : "";
+            
+            if(p.img) {
+                document.getElementById('img-preview').src = p.img;
+                document.getElementById('img-preview').classList.remove('hidden');
+                document.getElementById('img-placeholder').classList.add('hidden');
+                tempImg = p.img;
+            } else { resetProductForm(); }
+
+            document.getElementById('btn-delete-product').classList.remove('hidden');
+            document.getElementById('btn-delete-product').onclick = () => deleteProduct(p.id);
+            openModal('modal-barang');
+        }
+
+        function saveProduct() {
+            const id = document.getElementById('edit-product-id').value;
+            const name = document.getElementById('new-name').value;
+            const price = parseInt(document.getElementById('new-price').value);
+            const varStr = document.getElementById('new-variants').value;
+            if (!name || !price) return;
+            const variants = varStr ? varStr.split(',').map(v => v.trim()).filter(v => v) : [];
+            
+            if(id) {
+                const idx = products.findIndex(p => p.id == id);
+                products[idx] = { ...products[idx], name, price, variants, img: tempImg };
+            } else {
+                products.push({ id: Date.now(), name, price, variants, img: tempImg });
+            }
+            
+            localStorage.setItem('kasir_products', JSON.stringify(products));
+            renderMenu();
+            closeModal('modal-barang');
+            resetProductForm();
+        }
+
+        function deleteProduct(id) {
+            if(confirm("Hapus item ini?")) {
+                products = products.filter(p => p.id !== id);
+                localStorage.setItem('kasir_products', JSON.stringify(products));
+                renderMenu();
+                closeModal('modal-barang');
+            }
+        }
+
+        // --- TRANSAKSI ---
+        function handleProductClick(id) {
+            const p = products.find(x => x.id === id);
+            if (p.variants && p.variants.length > 0) {
+                document.getElementById('variant-modal-title').innerText = p.name;
+                const vContainer = document.getElementById('variant-list');
+                vContainer.innerHTML = p.variants.map(v => `
+                    <label class="flex items-center gap-3 p-3 bg-slate-50 rounded-xl cursor-pointer border border-slate-100">
+                        <input type="checkbox" value="${v}" class="variant-checkbox w-5 h-5 accent-blue-600">
+                        <span class="text-xs font-bold text-slate-700">${v}</span>
+                    </label>
+                `).join('');
+                document.getElementById('btn-confirm-variant').onclick = () => {
+                    const selected = Array.from(document.querySelectorAll('.variant-checkbox:checked')).map(cb => cb.value).join(', ');
+                    addToCart(id, selected || null);
+                };
+                openModal('modal-varian');
+            } else { addToCart(id, null); }
+        }
+
+        function addToCart(id, variant) {
+            const p = products.find(x => x.id === id);
+            const cartId = id + (variant ? '_' + variant : '');
+            const inCart = cart.find(x => x.cartId === cartId);
+            if (inCart) inCart.qty++;
+            else cart.push({...p, qty: 1, variant, cartId});
+            closeModal('modal-varian');
+            updateCartUI();
+        }
+
+        function updateCartQty(idx, change) {
+            cart[idx].qty += change;
+            if (cart[idx].qty <= 0) cart.splice(idx, 1);
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const total = cart.reduce((s, i) => s + (i.price * i.qty), 0);
+            const count = cart.reduce((s, i) => s + i.qty, 0);
+            document.getElementById('cart-total').innerText = `Rp ${total.toLocaleString()}`;
+            document.getElementById('cart-count').innerText = `${count} Item`;
+            const preview = document.getElementById('cart-preview');
+            if (cart.length > 0) {
+                preview.classList.remove('hidden');
+                preview.innerHTML = cart.map((item, idx) => `
+                    <div class="flex justify-between items-center py-2 bg-slate-50 px-3 rounded-xl border border-slate-100 text-[10px]">
+                        <div class="flex flex-col">
+                            <span class="font-bold text-slate-800 uppercase">${item.name} ${item.variant ? `<br><span class="text-blue-500 font-black">[${item.variant}]</span>` : ''}</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-2 bg-white rounded-lg px-2 shadow-sm">
+                                <button onclick="updateCartQty(${idx}, -1)" class="w-5 h-5 font-black text-slate-400">-</button>
+                                <span class="font-black text-slate-900">${item.qty}</span>
+                                <button onclick="updateCartQty(${idx}, 1)" class="w-5 h-5 font-black text-blue-600">+</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } else preview.classList.add('hidden');
+        }
+
+        function prepareCheckout() {
+            if (cart.length === 0) return;
+            const total = cart.reduce((s, i) => s + (i.price * i.qty), 0);
+            const date = new Date().toLocaleString('id-ID');
+            document.getElementById('receipt-preview-content').innerHTML = `
+                <div class="flex flex-col items-center text-center mb-4">
+                    ${cafeLogo ? `<img src="${cafeLogo}" class="max-w-[80px] mb-2 mx-auto">` : ''}
+                    <p class="font-black uppercase text-xs">${cafeName}</p>
+                    <p class="text-[8px] opacity-50">${date}</p>
+                </div>
+                <div class="border-y border-dashed py-2 space-y-1 text-left">
+                    ${cart.map(i => `<div class="flex justify-between"><span>${i.name} x${i.qty}</span><span>${(i.price * i.qty).toLocaleString()}</span></div>`).join('')}
+                </div>
+                <div class="flex justify-between font-black mt-2"><span>TOTAL</span><span>Rp ${total.toLocaleString()}</span></div>
+            `;
+            
+            document.getElementById('receipt-print').innerHTML = `
+                <div style="width: 58mm; text-align: center; font-family: monospace; font-size: 10px;">
+                    ${cafeLogo ? `<img src="${cafeLogo}" style="display:block; margin: 0 auto 5px auto; max-width: 30mm;">` : ''}
+                    <h4 style="margin:0">${cafeName}</h4>
+                    <hr style="border:0; border-top:1px dashed #000; margin: 5px 0">
+                    <div style="text-align:left">
+                        ${cart.map(i => `<div style="display:flex; justify-content:space-between"><span>${i.name} x${i.qty}</span><span>${(i.price * i.qty).toLocaleString()}</span></div>`).join('')}
+                    </div>
+                    <hr style="border:0; border-top:1px dashed #000; margin: 5px 0">
+                    <div style="display:flex; justify-content:space-between; font-weight:bold"><span>TOTAL</span><span>Rp ${total.toLocaleString()}</span></div>
+                </div>
+            `;
+            openModal('modal-preview');
+        }
+
+        function handleCheckout() {
+            const total = cart.reduce((s, i) => s + (i.price * i.qty), 0);
+            const now = new Date();
+            const dateKey = now.toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'numeric' });
+            const time = now.toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' });
+            history.unshift({ id: Date.now(), dateKey, time, total, items: cart.map(i => `${i.name} (${i.qty})`).join(', ') });
+            localStorage.setItem('kasir_history_v2', JSON.stringify(history.slice(0, 100)));
+            window.print();
+            cart = []; updateCartUI(); closeModal('modal-preview');
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('view-riwayat');
+            if (history.length === 0) { container.innerHTML = '<p class="text-center py-10 text-[10px] text-slate-300 font-bold uppercase">Belum ada transaksi</p>'; return; }
+            container.innerHTML = history.map(h => `
+                <div class="bg-white p-4 rounded-2xl border border-slate-100 mb-2 flex justify-between items-center">
+                    <div class="max-w-[70%]">
+                        <p class="text-[8px] font-bold text-slate-400 uppercase">${h.dateKey} - ${h.time}</p>
+                        <p class="text-[10px] font-black text-slate-800 leading-tight">${h.items}</p>
+                    </div>
+                    <div class="flex flex-col items-end gap-1">
+                        <p class="text-xs font-black text-blue-600">Rp ${h.total.toLocaleString()}</p>
+                        ${currentUser === 'admin' ? `<button onclick="deleteHistoryItem(${h.id})" class="text-[8px] text-red-500 font-bold uppercase">Hapus</button>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function deleteHistoryItem(id) {
+            if(confirm("Hapus catatan ini?")) {
+                history = history.filter(h => h.id !== id);
+                localStorage.setItem('kasir_history_v2', JSON.stringify(history));
+                renderHistory();
+            }
+        }
+
+        // --- CORE HELPERS ---
+        function switchTab(tab) {
+            const btnMenu = document.getElementById('btn-tab-menu');
+            const btnRiwayat = document.getElementById('btn-tab-riwayat');
+            const viewMenu = document.getElementById('view-menu');
+            const viewRiwayat = document.getElementById('view-riwayat');
+            if (tab === 'menu') {
+                viewMenu.classList.remove('hidden');
+                viewRiwayat.classList.add('hidden');
+                btnMenu.className = "flex-1 py-2 text-[10px] font-black uppercase rounded-lg bg-white shadow-sm text-blue-600 transition-all";
+                btnRiwayat.className = "flex-1 py-2 text-[10px] font-black uppercase rounded-lg text-slate-400 transition-all";
+            } else {
+                viewMenu.classList.add('hidden');
+                viewRiwayat.classList.remove('hidden');
+                btnRiwayat.className = "flex-1 py-2 text-[10px] font-black uppercase rounded-lg bg-white shadow-sm text-blue-600 transition-all";
+                btnMenu.className = "flex-1 py-2 text-[10px] font-black uppercase rounded-lg text-slate-400 transition-all";
+                renderHistory();
+            }
+        }
+
+        function updateSettings() {
+            const val = document.getElementById('input-cafe-name').value;
+            if (val) { cafeName = val; localStorage.setItem('kasir_cafe_name', val); document.getElementById('display-cafe-name').innerText = val; }
+            if (cafeLogo) localStorage.setItem('kasir_cafe_logo', cafeLogo);
+            closeModal('modal-pengaturan');
+        }
+
+        function previewImage(input, previewId, placeholderId) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const res = e.target.result;
+                    if (previewId === 'logo-preview-img') cafeLogo = res;
+                    else tempImg = res;
+                    document.getElementById(previewId).src = res;
+                    document.getElementById(previewId).classList.remove('hidden');
+                    document.getElementById(placeholderId).classList.add('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function resetProductForm() {
+            document.getElementById('new-name').value = "";
+            document.getElementById('new-price').value = "";
+            document.getElementById('new-variants').value = "";
+            document.getElementById('img-preview').classList.add('hidden');
+            document.getElementById('img-placeholder').classList.remove('hidden');
+            tempImg = null;
+        }
+
+        function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        window.onload = () => {
+            document.getElementById('display-cafe-name').innerText = cafeName;
+            document.getElementById('input-cafe-name').value = cafeName;
+            if (cafeLogo) {
+                document.getElementById('logo-preview-img').src = cafeLogo;
+                document.getElementById('logo-preview-img').classList.remove('hidden');
+                document.getElementById('logo-placeholder').classList.add('hidden');
+            }
+        };
+    </script>
+</body>
+</html>
